@@ -5,10 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Hermes Command Center</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
-    <script src="https://cdn.jsdelivr.net/npm/marked"></script>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.1/styles/github-dark.min.css">
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.1/highlight.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" integrity="sha384-3B6NwesSXE7YJlcLI9RpRqGf2p/EgVH8BgoKTaUrmKNDkHPStTQ3EyoYjCGXaOTS" crossorigin="anonymous" referrerpolicy="no-referrer">
+    <script src="https://cdn.jsdelivr.net/npm/marked@15.0.7/marked.min.js" integrity="sha384-H+hy9ULve6xfxRkWIh/YOtvDdpXgV2fmAGQkIDTxIgZwNoaoBal14Di2YTMR6MzR" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+    <script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.4/dist/purify.min.js" integrity="sha384-eEu5CTj3qGvu9PdJuS+YlkNi7d2XxQROAFYOr59zgObtlcux1ae1Il3u7jvdCSWu" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css" integrity="sha384-wH75j6z1lH97ZOpMOInqhgKzFkAInZPPSPlZpYKYTOqsaizPvhQZmAtLcPKXpLyH" crossorigin="anonymous" referrerpolicy="no-referrer">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js" integrity="sha384-F/bZzf7p3Joyp5psL90p/p89AZJsndkSoGwRpXcZhleCWhd8SnRuoYo4d0yirjJp" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
     
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
@@ -270,12 +271,26 @@
             customCss: ''
         };
 
+        function safeHttpUrl(url, fallback) {
+            try {
+                const parsed = new URL(String(url || '').trim(), window.location.href);
+                if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+                    return parsed.href;
+                }
+            } catch (_) {}
+            return fallback;
+        }
+
+        const DEFAULT_AVATAR = 'https://hermes-agent.nousresearch.com/static/logo.png';
+
         if (localStorage.getItem('hermes_config')) {
             config = JSON.parse(localStorage.getItem('hermes_config'));
+            config.userProfileImg = safeHttpUrl(config.userProfileImg, DEFAULT_AVATAR);
+            config.agentAvatar = safeHttpUrl(config.agentAvatar, DEFAULT_AVATAR);
             setTheme(config.theme);
             document.getElementById('profile-img-input').value = config.userProfileImg;
             document.getElementById('agent-avatar-input').value = config.agentAvatar;
-            document.getElementById('custom-css-input').value = config.customCss;
+            document.getElementById('custom-css-input').value = config.customCss || '';
             document.getElementById('user-profile-pic').src = config.userProfileImg;
             document.getElementById('header-agent-avatar').src = config.agentAvatar;
         }
@@ -297,7 +312,8 @@
         function applyCustomCSS() {
             const css = document.getElementById('custom-css-input').value;
             config.customCss = css;
-            document.getElementById('user-custom-css').innerHTML = css;
+            document.getElementById('user-custom-css').textContent = css;
+            saveConfig();
         }
 
         function saveConfig() {
@@ -306,18 +322,20 @@
 
         // Listen for Profile Image changes
         document.getElementById('profile-img-input').addEventListener('change', (e) => {
-            config.userProfileImg = e.target.value;
+            config.userProfileImg = safeHttpUrl(e.target.value, DEFAULT_AVATAR);
+            e.target.value = config.userProfileImg;
             document.getElementById('user-profile-pic').src = config.userProfileImg;
             saveConfig();
         });
 
         document.getElementById('agent-avatar-input').addEventListener('change', (e) => {
-            config.agentAvatar = e.target.value;
+            config.agentAvatar = safeHttpUrl(e.target.value, DEFAULT_AVATAR);
+            e.target.value = config.agentAvatar;
             document.getElementById('header-agent-avatar').src = config.agentAvatar;
             saveConfig();
         });
 
-        function switchModel(modelId) {
+        async function switchModel(modelId) {
             document.querySelectorAll('button[onclick^="switchModel"]').forEach(btn => {
                 btn.classList.remove('active', 'border-blue-500');
                 btn.classList.add('bg-zinc-800');
@@ -372,7 +390,11 @@
             }
 
             const content = document.createElement('div');
-            content.innerHTML = marked.parse(text);
+            const rawHtml = marked.parse(text);
+            content.innerHTML = typeof DOMPurify !== 'undefined' ? DOMPurify.sanitize(rawHtml) : '';
+            if (typeof DOMPurify === 'undefined') {
+                content.textContent = text;
+            }
             msgDiv.appendChild(content);
 
             chatWindow.appendChild(msgDiv);
